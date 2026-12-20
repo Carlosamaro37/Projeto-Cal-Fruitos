@@ -144,6 +144,13 @@ const paraBR = d => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || '');
   return m ? `${m[3]}/${m[2]}/${m[1]}` : (d || '');
 };
+/** DD/MM/AAAA e data que existe no calendário (ex.: 31/02 não). */
+const dataValida = s => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s || '');
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1]));
+  return d.getUTCDate() === +m[1] && d.getUTCMonth() === +m[2] - 1 && +m[3] >= 2000 && +m[3] <= 2100;
+};
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* ───────────────────────── 3b. Idiomas (es-ES / pt-BR) ─────────────────────
@@ -177,6 +184,8 @@ const I18N = {
     expAlb: 'Caducidad en albarán', expiry: 'Caducidad', noExp: 'Producto sin caducidad',
     boxes: 'Cajas', units: 'Unidades', lot: 'Lote',
     registered: 'Registrado', realExp: 'caducidad real', unitsRecvN: n => `${n} ud. recibidas`,
+    datePh: 'DD/MM/AAAA', calAria: 'Abrir calendario',
+    dateInvalid: 'Fecha no válida. Usa el formato DD/MM/AAAA.',
     realExpLabel: 'Caducidad real (la que trae la caja)', boxesRecv: 'Cajas recibidas', unitsRecv: 'Unidades recibidas',
     note: 'Observación', optional: 'Opcional', saveInc: 'Guardar incidencia',
     motivos: { data: 'Fecha diferente', menos: 'Cantidad de menos', mais: 'Cantidad de más',
@@ -189,6 +198,11 @@ const I18N = {
     dBox: (a, b, s) => `Cajas: albarán ${a} ${s} recibidas ${b}`,
     dUn:  (a, b, s) => `Unidades: albarán ${a} ${s} recibidas ${b}`,
     noExpLower: 'sin caducidad', obs: 'Obs.',
+    near: n => n < 0 ? (n === -1 ? 'Producto caducado hace 1 día' : `Producto caducado hace ${-n} días`)
+      : n === 0 ? 'Caducidad próxima: caduca hoy'
+      : `Caducidad próxima: ${n === 1 ? 'queda 1 día' : `quedan ${n} días`}`,
+    nearN: n => `${n === 1 ? '1 producto' : `${n} productos`} con caducidad próxima (menos de ${DIAS_AVISO} días)`,
+    NEAR: 'CADUCIDAD PRÓXIMA',
     cols: ['Nº', 'Producto', 'Caducidad', 'Cj', 'Ud', 'Estado'],
     signature: 'Firma', fileName: 'informe-albaran'
   },
@@ -218,6 +232,8 @@ const I18N = {
     expAlb: 'Validade no albarán', expiry: 'Validade', noExp: 'Produto sem validade',
     boxes: 'Caixas', units: 'Unidades', lot: 'Lote',
     registered: 'Registrado', realExp: 'validade real', unitsRecvN: n => `${n} un. recebidas`,
+    datePh: 'DD/MM/AAAA', calAria: 'Abrir calendário',
+    dateInvalid: 'Data inválida. Use o formato DD/MM/AAAA.',
     realExpLabel: 'Validade real (a que vem na caixa)', boxesRecv: 'Caixas recebidas', unitsRecv: 'Unidades recebidas',
     note: 'Observação', optional: 'Opcional', saveInc: 'Salvar incidência',
     motivos: { data: 'Data diferente', menos: 'Quantidade a menos', mais: 'Quantidade a mais',
@@ -230,12 +246,18 @@ const I18N = {
     dBox: (a, b, s) => `Caixas: albarán ${a} ${s} recebidas ${b}`,
     dUn:  (a, b, s) => `Unidades: albarán ${a} ${s} recebidas ${b}`,
     noExpLower: 'sem validade', obs: 'Obs.',
+    near: n => n < 0 ? (n === -1 ? 'Produto vencido há 1 dia' : `Produto vencido há ${-n} dias`)
+      : n === 0 ? 'Validade próxima: vence hoje'
+      : `Validade próxima: ${n === 1 ? 'falta 1 dia' : `faltam ${n} dias`}`,
+    nearN: n => `${n === 1 ? '1 produto' : `${n} produtos`} com validade próxima (menos de ${DIAS_AVISO} dias)`,
+    NEAR: 'VALIDADE PRÓXIMA',
     cols: ['Nº', 'Produto', 'Validade', 'Cx', 'Un', 'Estado'],
     signature: 'Assinatura', fileName: 'relatorio-albaran'
   }
 };
 
 const CHAVE_IDIOMA = 'conf-albarans-idioma';
+const DIAS_AVISO = 10;           // aviso laranja quando faltam menos de 10 dias para a validade
 
 function idiomaInicial() {
   try { const s = localStorage.getItem(CHAVE_IDIOMA); if (I18N[s]) return s; } catch (e) {}
@@ -516,7 +538,13 @@ function painel(l, i) {
     <div class="fields">
       <div class="f3">
         <label for="d${i}">${esc(t.realExpLabel)}</label>
-        <input type="date" id="d${i}" class="i-date" value="${paraISO(l.realCaducidad || l.caducidad)}">
+        <div class="datebox">
+          <input type="text" id="d${i}" class="i-date" inputmode="numeric" autocomplete="off" maxlength="10"
+                 placeholder="${esc(t.datePh)}" value="${esc(l.realCaducidad || l.caducidad || '')}">
+          <span class="cal" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span>
+          <input type="date" class="i-pick" tabindex="-1" aria-label="${esc(t.calAria)}" value="${paraISO(l.realCaducidad || l.caducidad)}">
+        </div>
+        <div class="dateerr hide">${esc(t.dateInvalid)}</div>
       </div>
       <div>
         <label for="cx${i}">${esc(t.boxesRecv)}</label>
@@ -554,10 +582,29 @@ function ligarCartoes() {
       snap();
     });
 
+    // campo de data DD/MM/AAAA: as barras entram sozinhas; o calendário preenche-o
+    const dt = card.querySelector('.i-date'), pk = card.querySelector('.i-pick');
+    if (dt) {
+      dt.oninput = () => {
+        const n = dt.value.replace(/\D/g, '').slice(0, 8);
+        dt.value = n.length > 4 ? `${n.slice(0, 2)}/${n.slice(2, 4)}/${n.slice(4)}`
+                 : n.length > 2 ? `${n.slice(0, 2)}/${n.slice(2)}` : n;
+        dt.classList.remove('bad'); card.querySelector('.dateerr').classList.add('hide');
+        pk.value = paraISO(dt.value);
+      };
+      pk.onchange = () => { if (pk.value) { dt.value = paraBR(pk.value); dt.oninput(); } };
+      pk.onclick = () => { try { pk.showPicker(); } catch (e) {} };
+    }
+
     const sv = card.querySelector('[data-save]');
     if (sv) sv.onclick = () => {
       const g = s => card.querySelector(s);
-      l.realCaducidad = paraBR(g('.i-date').value) || null;
+      const dv = g('.i-date').value.trim();
+      if (dv && !dataValida(dv)) {
+        g('.i-date').classList.add('bad'); g('.dateerr').classList.remove('hide'); g('.i-date').focus();
+        return;
+      }
+      l.realCaducidad = dv || null;
       l.realCajas     = g('.i-cx').value === '' ? null : +g('.i-cx').value;
       l.realCantidad  = g('.i-q').value  === '' ? null : +g('.i-q').value;
       l.nota          = g('.i-n').value.trim();
@@ -588,6 +635,17 @@ const validadeFinal = l => l.realCaducidad || l.caducidad || T().noExpShort;
 const caixasFinal   = l => l.realCajas ?? l.cajas;
 const unidadesFinal = l => l.realCantidad ?? l.cantidad;
 const fmtN = v => v == null ? '—' : String(v).replace('.', ',');
+
+/** Dias entre hoje e a validade atualizada (negativo = já passou); null se não tem data. */
+function diasParaCaducar(l) {
+  const iso = paraISO(l.realCaducidad || l.caducidad);
+  if (!iso) return null;
+  const [a, m, d] = iso.split('-').map(Number), h = new Date();
+  return Math.round((Date.UTC(a, m - 1, d) - Date.UTC(h.getFullYear(), h.getMonth(), h.getDate())) / 864e5);
+}
+/** Validade próxima: menos de DIAS_AVISO dias para a venda (inclui já caducados). */
+const proxima = l => { const n = diasParaCaducar(l); return n != null && n < DIAS_AVISO; };
+const avisoProxima = l => proxima(l) ? T().near(diasParaCaducar(l)) : '';
 const nomeEstado = e => ({ ok: T().okOne, incidencia: T().INC, pendiente: T().pend })[e];
 const quem = () => $('who').value.trim() || '—';
 const agora = () => new Date().toLocaleString(T().locale);
@@ -608,9 +666,13 @@ function diferencas(l, seta) {
 function desenharRelatorio() {
   const t = T(), c = contagens();
   $('rOk').textContent = c.ok; $('rIn').textContent = c.inc; $('rPe').textContent = c.pen;
+  const nNear = conf.lineas.filter(proxima).length;
+  $('rNear').textContent = nNear ? '⏰ ' + t.nearN(nNear) : '';
+  $('rNear').classList.toggle('hide', !nNear);
   $('rList').innerHTML = conf.lineas.map(l => {
     const cls = l.estado === 'ok' ? 'ok' : l.estado === 'incidencia' ? 'inc' : 'pend';
     const valMudou = l.realCaducidad && l.realCaducidad !== l.caducidad;
+    const near = proxima(l);
     const inc = l.estado === 'incidencia' ? `
       <div class="mot">⚠ ${esc(motivosTxt(l) || t.incOne)}</div>
       ${diferencas(l, '→').map(d => `<div class="d">${esc(d)}</div>`).join('')}` : '';
@@ -618,10 +680,10 @@ function desenharRelatorio() {
       <div class="top"><h4>${esc(l.producto)}</h4><span class="pill ${cls}">${esc(nomeEstado(l.estado))}</span></div>
       <div class="d">PLU ${esc(l.plu)}${l.lote ? ` · ${esc(t.lot)} ` + esc(l.lote) : ''}</div>
       <div class="vals">
-        <span>${esc(t.expiry)} <b${valMudou ? ' class="chg"' : ''}>${esc(validadeFinal(l))}</b></span>
+        <span>${esc(t.expiry)} <b class="${valMudou ? 'chg' : near ? 'warn' : ''}">${esc(validadeFinal(l))}</b></span>
         <span>${esc(t.boxes)} <b>${esc(fmtN(caixasFinal(l)))}</b></span>
         <span>${esc(t.units)} <b>${esc(fmtN(unidadesFinal(l)))}</b></span>
-      </div>${inc}
+      </div>${near ? `<div class="near">⏰ ${esc(avisoProxima(l))}</div>` : ''}${inc}
     </div>`;
   }).join('');
 }
@@ -639,6 +701,8 @@ function textoRelatorio() {
   L.push(`${t.checkedAt}: ${agora()}`);
   L.push('');
   L.push(`${t.lines}: ${conf.lineas.length}  |  ${t.ok}: ${c.ok}  |  ${t.inc}: ${c.inc}  |  ${t.pend}: ${c.pen}`);
+  const nNear = conf.lineas.filter(proxima).length;
+  if (nNear) L.push(`⏰ ${t.nearN(nNear)}`);
   L.push('');
   L.push(t.PRODUCTS);
   L.push('');
@@ -647,6 +711,7 @@ function textoRelatorio() {
     L.push(`${n + 1}. ${inc ? '⚠ ' : ''}${l.producto}  [${nomeEstado(l.estado)}]`);
     L.push(`   PLU ${l.plu}${l.lote ? ` · ${t.lot} ` + l.lote : ''}`);
     L.push(`   ${t.expiry}: ${validadeFinal(l)}  |  ${t.boxes}: ${fmtN(caixasFinal(l))}  |  ${t.units}: ${fmtN(unidadesFinal(l))}`);
+    if (proxima(l)) L.push(`   ⏰ ${avisoProxima(l)}`);
     if (inc) {
       L.push(`   >>> ${t.INC}: ${motivosTxt(l) || t.incOne}`);
       diferencas(l, '→').forEach(d => L.push(`   >>> ${d}`));
@@ -700,6 +765,15 @@ $('genpdf').onclick = () => {
   cor(c.pen ? LARANJA : 40); doc.text(`${t.pend}: ${c.pen}`, M + 116, y);
   y += 9;
 
+  const nNear = conf.lineas.filter(proxima).length;
+  if (nNear) {                                       // faixa laranja de resumo
+    doc.setFillColor(255, 243, 224); doc.setDrawColor(...LARANJA);
+    doc.rect(M, y - 5, W, 8, 'FD');
+    fonte(10, true); cor(LARANJA);
+    doc.text(`! ${t.nearN(nNear)}`, M + 3, y);
+    y += 10;
+  }
+
   // ── tabela com todos os produtos ──
   // colunas: [título, largura, alinhamento]
   const LARG = [8, 84, 24, 12, 16, 34], ALIN = [, , , 'right', 'right'];
@@ -723,7 +797,8 @@ $('genpdf').onclick = () => {
     const det = inc ? doc.splitTextToSize(
       [`${t.INC}: ${motivosTxt(l) || t.incOne}`, ...diferencas(l, '->')].join('   |   '),
       W - COLS[0][1] - 3) : [];
-    const h = nome.length * 4 + 3.6 + det.length * 3.8 + 2.5;
+    const near = proxima(l), lNear = near ? 3.8 : 0;   // linha extra do aviso laranja
+    const h = nome.length * 4 + 3.6 + lNear + det.length * 3.8 + 2.5;
 
     if (y + h > FUNDO) { doc.addPage(); y = M + 4; cabecalho(); }
     const top = y - 4;
@@ -731,6 +806,9 @@ $('genpdf').onclick = () => {
     if (inc) {                                       // destaque: fundo e barra vermelhos
       doc.setFillColor(253, 234, 234); doc.rect(M, top, W, h, 'F');
       doc.setFillColor(...VERM); doc.rect(M, top, 1.4, h, 'F');
+    } else if (near) {                               // validade próxima: fundo e barra laranja
+      doc.setFillColor(255, 243, 224); doc.rect(M, top, W, h, 'F');
+      doc.setFillColor(...LARANJA); doc.rect(M, top, 1.4, h, 'F');
     } else if (n % 2) {
       doc.setFillColor(246, 247, 249); doc.rect(M, top, W, h, 'F');
     }
@@ -743,8 +821,13 @@ $('genpdf').onclick = () => {
     doc.text(`PLU ${l.plu}${l.lote ? `  ·  ${t.lot} ` + l.lote : ''}`, X[1] + 1.5, y + nome.length * 4 - 0.6);
 
     const valMudou = l.realCaducidad && l.realCaducidad !== l.caducidad;
-    fonte(9, valMudou); cor(valMudou ? VERM : l.realCaducidad || l.caducidad ? 30 : 120);
+    fonte(9, valMudou || near); cor(valMudou ? VERM : near ? LARANJA : l.realCaducidad || l.caducidad ? 30 : 120);
     doc.text(validadeFinal(l), X[2] + 1.5, y);
+
+    if (near) {
+      fonte(8.5, true); cor(LARANJA);
+      doc.text(`! ${avisoProxima(l)}`, X[1] + 1.5, y + nome.length * 4 + 3.4);
+    }
 
     const cxMudou = l.realCajas != null && l.realCajas !== l.cajas;
     fonte(9, cxMudou); cor(cxMudou ? VERM : 30);
@@ -759,7 +842,7 @@ $('genpdf').onclick = () => {
 
     if (det.length) {
       fonte(8.5, false); cor(VERM);
-      det.forEach((s, k) => doc.text(s, X[1] + 1.5, y + nome.length * 4 + 3.4 + k * 3.8));
+      det.forEach((s, k) => doc.text(s, X[1] + 1.5, y + nome.length * 4 + 3.4 + lNear + k * 3.8));
     }
 
     y = top + h + 4;

@@ -1,6 +1,6 @@
 /* Service worker — guarda a app para funcionar sem rede.
    Suba CACHE sempre que publicar uma versão nova. */
-const CACHE = 'albarans-v5';
+const CACHE = 'albarans-v7';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png',
   'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/jspdf.umd.min.js'];
