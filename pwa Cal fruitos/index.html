@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Conferência de Albarans</title>
+<meta name="claude:search" content="Aplicação móvel para conferir entregas de mercadoria num supermercado. Carrega-se o albarán do fornecedor em PDF, a app lê as linhas e gera uma lista de verificação onde se marca cada produto como conforme ou com incidência, corrigindo à mão a data de validade e a quantidade. No fim produz um relatório das incidências. Também conhecida como app de receção de mercadoria, conferência de albarans ou controlo de validades.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f766e">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#14181f;--mut:#5d6775;--line:#dfe3e9;--brand:#0f766e;--brand-d:#0b5953;--ok:#15803d;--ok-bg:#e8f6ec;--warn:#b45309;--warn-bg:#fdf2e3;--bad:#b91c1c;--bad-bg:#fdeaea;--r:14px;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
+@media(prefers-color-scheme:dark){:root{--bg:#10141a;--card:#181e26;--ink:#eef2f6;--mut:#9aa6b4;--line:#2a323d;--brand:#2dd4bf;--brand-d:#14b8a6;--ok:#4ade80;--ok-bg:#15291c;--warn:#fbbf24;--warn-bg:#2a2111;--bad:#f87171;--bad-bg:#2b1517}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.hide{display:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#bar{position:sticky;top:0;z-index:30;background:var(--brand);color:#fff;padding:calc(var(--sat) + 12px) 16px 12px;display:flex;align-items:center;gap:12px}
+@media(prefers-color-scheme:dark){#bar{background:#0d1117;border-bottom:1px solid var(--line);color:var(--ink)}}
+#bar h1{margin:0;font-size:17px;font-weight:650;letter-spacing:-.01em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bar button{color:inherit;opacity:.9;font-size:14px;padding:8px;margin:-8px;border-radius:8px}
+.wrap{max-width:720px;margin:0 auto;padding:16px 14px calc(var(--sab) + 24px)}
+</style>
+<header id="bar">
+  <button id="back" class="hide" aria-label="Voltar">‹ Voltar</button>
+  <h1 id="title">Conferência de Albarans</h1>
+</header>
+
+<style>
+#home .drop{background:var(--card);border:2px dashed var(--line);border-radius:var(--r);padding:30px 18px;text-align:center}
+#home .drop.over{border-color:var(--brand);background:var(--ok-bg)}
+#home .drop p{margin:10px 0 18px;color:var(--mut);font-size:14px}
+.btn{display:inline-block;background:var(--brand);color:#fff;border-radius:10px;padding:14px 20px;font-weight:600;font-size:16px}
+@media(prefers-color-scheme:dark){.btn{color:#06201d}}
+.btn.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.full{display:block;width:100%;text-align:center}
+.btn:disabled{opacity:.45}
+h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:26px 0 10px}
+.rowitem{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-bottom:8px;width:100%;text-align:left}
+.rowitem b{display:block;font-size:15px}
+.rowitem small{color:var(--mut);font-size:13px}
+.pill{margin-left:auto;font-size:12px;font-weight:650;padding:4px 9px;border-radius:999px;white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.inc{background:var(--bad-bg);color:var(--bad)}
+.pill.pend{background:var(--warn-bg);color:var(--warn)}
+.empty{color:var(--mut);font-size:14px;text-align:center;padding:18px}
+</style>
+<main id="home" class="wrap">
+  <div class="drop" id="drop">
+    <strong style="font-size:17px">Novo albarán</strong>
+    <p>Escolha o PDF que o fornecedor enviou.<br>É lido no telemóvel — nada é enviado para fora.</p>
+    <button class="btn" id="pick">Abrir PDF</button>
+    <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+  </div>
+  <div id="err" class="hide" style="margin-top:14px;background:var(--bad-bg);color:var(--bad);border-radius:12px;padding:12px 14px;font-size:14px"></div>
+  <h2 class="sec">Conferências guardadas</h2>
+  <div id="hist"></div>
+</main>
+
+<style>
+#check .info{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:13px 15px;margin-bottom:12px}
+#check .info b{font-size:17px}
+#check .info small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.prog{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:11px}
+.prog i{display:block;height:100%;background:var(--brand);width:0;transition:width .25s}
+.counts{display:flex;gap:14px;margin-top:9px;font-size:13px;color:var(--mut)}
+.counts b{color:var(--ink)}
+.filters{display:flex;gap:7px;margin-bottom:12px;overflow-x:auto;padding-bottom:2px}
+.filters button{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:550}
+.filters button[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
+@media(prefers-color-scheme:dark){.filters button[aria-pressed=true]{color:#06201d}}
+
+.card{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px}
+.card.ok{border-left-color:var(--ok)}
+.card.inc{border-left-color:var(--bad)}
+.card.nodate{border-left-color:var(--warn)}
+.card h3{margin:0 0 3px;font-size:16px;font-weight:620;line-height:1.3}
+.meta{color:var(--mut);font-size:12.5px;margin-bottom:10px}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.fact{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:6px 10px;font-size:13px;line-height:1.3}
+.fact span{display:block;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.fact b{font-size:14.5px;font-variant-numeric:tabular-nums}
+.fact.alert{background:var(--warn-bg);border-color:transparent}
+.fact.alert b,.fact.alert span{color:var(--warn)}
+.acts{display:flex;gap:8px}
+.acts button{flex:1;border-radius:10px;padding:13px 8px;font-weight:620;font-size:15px;border:1.5px solid var(--line);background:var(--card)}
+.acts button.a-ok[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}
+.acts button.a-in[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:#fff}
+@media(prefers-color-scheme:dark){.acts button.a-ok[aria-pressed=true],.acts button.a-in[aria-pressed=true]{color:#0b0f14}}
+
+.panel{margin-top:13px;border-top:1px solid var(--line);padding-top:13px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+.chips button{border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:13.5px;background:var(--bg)}
+.chips button[aria-pressed=true]{background:var(--bad-bg);border-color:var(--bad);color:var(--bad);font-weight:600}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fields label{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:4px}
+.fields .f3{grid-column:1/-1}
+.fields input,.fields textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:11px;font-size:16px}
+.fields textarea{resize:vertical;min-height:52px}
+.note{font-size:12.5px;color:var(--mut);margin-top:9px}
+#bottom{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 22%);padding:18px 0 calc(var(--sab) + 6px);margin-top:4px}
+</style>
+<main id="check" class="wrap hide">
+  <div class="info">
+    <b id="cAlb"></b>
+    <small id="cMeta"></small>
+    <div class="prog"><i id="cBar"></i></div>
+    <div class="counts">
+      <span>Conformes <b id="nOk">0</b></span>
+      <span>Incidências <b id="nIn">0</b></span>
+      <span>Por conferir <b id="nPe">0</b></span>
+    </div>
+  </div>
+  <div class="filters">
+    <button data-f="todas" aria-pressed="true">Todas</button>
+    <button data-f="pendentes" aria-pressed="false">Por conferir</button>
+    <button data-f="incidencias" aria-pressed="false">Incidências</button>
+    <button data-f="semdata" aria-pressed="false">Sem validade</button>
+  </div>
+  <div id="list"></div>
+  <div id="bottom"><button class="btn full" id="finish">Terminar e ver relatório</button></div>
+</main>
+
+<style>
+#report .box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
+#report .big{display:flex;gap:10px;text-align:center;margin-bottom:14px}
+#report .big div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 6px}
+#report .big b{display:block;font-size:26px;font-variant-numeric:tabular-nums;line-height:1.1}
+#report .big small{font-size:11.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+#report .it{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ok);border-radius:12px;padding:11px 13px;margin-bottom:8px}
+#report .it.inc{border-color:var(--bad);border-width:2px 2px 2px 6px;background:var(--bad-bg)}
+#report .it.pend{border-left-color:var(--warn)}
+#report .it .top{display:flex;gap:8px;align-items:flex-start}
+#report .it h4{margin:0 0 2px;font-size:15px;line-height:1.3;flex:1}
+#report .it.inc h4{color:var(--bad)}
+#report .it .d{font-size:13px;color:var(--mut)}
+#report .it.inc .d{color:var(--ink)}
+#report .it .vals{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut);margin-top:5px}
+#report .it .vals b{color:var(--ink);font-variant-numeric:tabular-nums}
+#report .it .vals b.chg{color:var(--bad)}
+#report .it .mot{margin:8px 0 3px;color:var(--bad);font-weight:700;font-size:14px}
+#report label{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:4px}
+#report input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:11px;font-size:16px;margin-bottom:12px}
+#out{white-space:pre-wrap;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;max-height:340px;overflow:auto}
+</style>
+<main id="report" class="wrap hide">
+  <div class="big">
+    <div><b id="rOk">0</b><small>Conformes</small></div>
+    <div><b id="rIn" style="color:var(--bad)">0</b><small>Incidências</small></div>
+    <div><b id="rPe">0</b><small>Por conferir</small></div>
+  </div>
+  <div class="box">
+    <label for="who">Conferido por</label>
+    <input id="who" placeholder="O seu nome" autocomplete="name">
+    <button class="btn full" id="genpdf">Descarregar relatório PDF</button>
+    <button class="btn full sec" id="gentxt" style="margin-top:8px">Ver / copiar em texto</button>
+    <div id="out" class="hide"></div>
+  </div>
+  <h2 class="sec">Todos os produtos</h2>
+  <div id="rList"></div>
+</main>
+
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
