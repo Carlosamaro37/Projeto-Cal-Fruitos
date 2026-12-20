@@ -122,3 +122,16 @@ O parser já trata de três coisas que estes PDFs fazem:
 
 As conferências ficam em `localStorage`, na chave `conf-albarans-v1`, no
 telemóvel. As 50 mais recentes são mantidas. Limpar os dados do site apaga-as.
+
+## Idiomas
+
+A app está em **espanhol (Espanha)** e **português (Brasil)**. Ao abrir, usa o
+idioma do aparelho: português → PT, qualquer outro → ES. O seletor ES/PT no
+cabeçalho muda o idioma à mão, e a escolha fica guardada em `localStorage`
+(chave `conf-albarans-idioma`).
+
+Os textos estão no objeto `I18N` em `app.js`. Os textos fixos do HTML usam
+atributos `data-i18n` (texto), `data-i18n-html`, `data-i18n-ph` (placeholder)
+e `data-i18n-aria`. Os motivos de incidência são guardados como chaves
+(`data`, `menos`, `mais`, `naopedido`, `mauestado`) e traduzidos ao mostrar,
+por isso o relatório sai no idioma escolhido mesmo para conferências antigas.

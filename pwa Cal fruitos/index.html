@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="es-ES">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Conferência de Albarans</title>
-<meta name="claude:search" content="Aplicação móvel para conferir entregas de mercadoria num supermercado. Carrega-se o albarán do fornecedor em PDF, a app lê as linhas e gera uma lista de verificação onde se marca cada produto como conforme ou com incidência, corrigindo à mão a data de validade e a quantidade. No fim produz um relatório das incidências. Também conhecida como app de receção de mercadoria, conferência de albarans ou controlo de validades.">
+<title>Revisión de Albaranes</title>
+<meta name="claude:search" content="Aplicación móvil para revisar entregas de mercancía en un supermercado. Se carga el albarán del proveedor en PDF, la app lee las líneas y genera una lista de comprobación donde cada producto se marca como conforme o con incidencia, corrigiendo a mano la fecha de caducidad y la cantidad. Al final genera un informe. Disponible en español y portugués de Brasil.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f766e">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -27,11 +27,18 @@ button{cursor:pointer;border:0;background:none}
 @media(prefers-color-scheme:dark){#bar{background:#0d1117;border-bottom:1px solid var(--line);color:var(--ink)}}
 #bar h1{margin:0;font-size:17px;font-weight:650;letter-spacing:-.01em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #bar button{color:inherit;opacity:.9;font-size:14px;padding:8px;margin:-8px;border-radius:8px}
+#lang{flex:0 0 auto;font:inherit;font-size:13px;font-weight:650;color:inherit;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:5px 6px}
+#lang option{color:#14181f;background:#fff}
+@media(prefers-color-scheme:dark){#lang{background:var(--card);border-color:var(--line)}}
 .wrap{max-width:720px;margin:0 auto;padding:16px 14px calc(var(--sab) + 24px)}
 </style>
 <header id="bar">
-  <button id="back" class="hide" aria-label="Voltar">‹ Voltar</button>
-  <h1 id="title">Conferência de Albarans</h1>
+  <button id="back" class="hide" data-i18n="back" data-i18n-aria="backAria">‹ Volver</button>
+  <h1 id="title">Revisión de Albaranes</h1>
+  <select id="lang" data-i18n-aria="langAria" aria-label="Idioma">
+    <option value="es">ES</option>
+    <option value="pt">PT</option>
+  </select>
 </header>
 
 <style>
@@ -55,13 +62,13 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
 </style>
 <main id="home" class="wrap">
   <div class="drop" id="drop">
-    <strong style="font-size:17px">Novo albarán</strong>
-    <p>Escolha o PDF que o fornecedor enviou.<br>É lido no telemóvel — nada é enviado para fora.</p>
-    <button class="btn" id="pick">Abrir PDF</button>
+    <strong style="font-size:17px" data-i18n="newAlb">Nuevo albarán</strong>
+    <p data-i18n-html="pickHint"></p>
+    <button class="btn" id="pick" data-i18n="openPdf">Abrir PDF</button>
     <input type="file" id="file" accept="application/pdf,.pdf" hidden>
   </div>
   <div id="err" class="hide" style="margin-top:14px;background:var(--bad-bg);color:var(--bad);border-radius:12px;padding:12px 14px;font-size:14px"></div>
-  <h2 class="sec">Conferências guardadas</h2>
+  <h2 class="sec" data-i18n="savedTitle"></h2>
   <div id="hist"></div>
 </main>
 
@@ -129,37 +136,37 @@ mark{background:#fde68a;color:#3b2a00;border-radius:3px;padding:0 1px}
     <small id="cMeta"></small>
     <div class="prog"><i id="cBar"></i></div>
     <div class="counts">
-      <span>Conformes <b id="nOk">0</b></span>
-      <span>Incidências <b id="nIn">0</b></span>
-      <span>Por conferir <b id="nPe">0</b></span>
+      <span><span data-i18n="ok"></span> <b id="nOk">0</b></span>
+      <span><span data-i18n="inc"></span> <b id="nIn">0</b></span>
+      <span><span data-i18n="pend"></span> <b id="nPe">0</b></span>
     </div>
   </div>
   <div id="tools">
     <div class="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-      <input type="search" id="q" placeholder="Pesquisar produto, PLU ou lote" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Pesquisar produto">
-      <button id="qx" class="hide" aria-label="Limpar pesquisa">✕</button>
+      <input type="search" id="q" data-i18n-ph="searchPh" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" data-i18n-aria="searchAria">
+      <button id="qx" class="hide" data-i18n-aria="clearAria">✕</button>
     </div>
     <div class="filters">
-      <button data-f="todas" aria-pressed="true">Todas <span class="n"></span></button>
-      <button data-f="pendentes" aria-pressed="false">Por conferir <span class="n"></span></button>
-      <button data-f="conformes" aria-pressed="false">Conformes <span class="n"></span></button>
-      <button data-f="incidencias" aria-pressed="false">Incidências <span class="n"></span></button>
-      <button data-f="semdata" aria-pressed="false">Sem validade <span class="n"></span></button>
+      <button data-f="todas" aria-pressed="true"><span data-i18n="all"></span> <span class="n"></span></button>
+      <button data-f="pendentes" aria-pressed="false"><span data-i18n="pend"></span> <span class="n"></span></button>
+      <button data-f="conformes" aria-pressed="false"><span data-i18n="ok"></span> <span class="n"></span></button>
+      <button data-f="incidencias" aria-pressed="false"><span data-i18n="inc"></span> <span class="n"></span></button>
+      <button data-f="semdata" aria-pressed="false"><span data-i18n="noExpShort"></span> <span class="n"></span></button>
     </div>
     <div class="sortrow">
       <span id="qinfo"></span>
-      <label>Ordenar
+      <label><span data-i18n="sortBy"></span>
         <select id="ordem">
-          <option value="albaran">Ordem do albarán</option>
-          <option value="nome">Nome (A–Z)</option>
-          <option value="validade">Validade mais próxima</option>
+          <option value="albaran" data-i18n="sortAlb"></option>
+          <option value="nome" data-i18n="sortName"></option>
+          <option value="validade" data-i18n="sortExp"></option>
         </select>
       </label>
     </div>
   </div>
   <div id="list"></div>
-  <div id="bottom"><button class="btn full" id="finish">Terminar e ver relatório</button></div>
+  <div id="bottom"><button class="btn full" id="finish" data-i18n="finish"></button></div>
 </main>
 
 <style>
@@ -186,18 +193,18 @@ mark{background:#fde68a;color:#3b2a00;border-radius:3px;padding:0 1px}
 </style>
 <main id="report" class="wrap hide">
   <div class="big">
-    <div><b id="rOk">0</b><small>Conformes</small></div>
-    <div><b id="rIn" style="color:var(--bad)">0</b><small>Incidências</small></div>
-    <div><b id="rPe">0</b><small>Por conferir</small></div>
+    <div><b id="rOk">0</b><small data-i18n="ok"></small></div>
+    <div><b id="rIn" style="color:var(--bad)">0</b><small data-i18n="inc"></small></div>
+    <div><b id="rPe">0</b><small data-i18n="pend"></small></div>
   </div>
   <div class="box">
-    <label for="who">Conferido por</label>
-    <input id="who" placeholder="O seu nome" autocomplete="name">
-    <button class="btn full" id="genpdf">Descarregar relatório PDF</button>
-    <button class="btn full sec" id="gentxt" style="margin-top:8px">Ver / copiar em texto</button>
+    <label for="who" data-i18n="who"></label>
+    <input id="who" data-i18n-ph="whoPh" autocomplete="name">
+    <button class="btn full" id="genpdf" data-i18n="dlPdf"></button>
+    <button class="btn full sec" id="gentxt" style="margin-top:8px" data-i18n="viewTxt"></button>
     <div id="out" class="hide"></div>
   </div>
-  <h2 class="sec">Todos os produtos</h2>
+  <h2 class="sec" data-i18n="allProducts"></h2>
   <div id="rList"></div>
 </main>
 

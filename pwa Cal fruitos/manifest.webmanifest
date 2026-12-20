@@ -1,14 +1,14 @@
 {
-  "name": "Conferência de Albarans",
-  "short_name": "Albarans",
-  "description": "Conferir entregas de mercadoria a partir do albarán em PDF: validades, caixas e quantidades.",
+  "name": "Revisión de Albaranes",
+  "short_name": "Albaranes",
+  "description": "Revisar entregas de mercancía a partir del albarán en PDF: caducidades, cajas y cantidades. Español / Português (BR).",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f4f5f7",
   "theme_color": "#0f766e",
-  "lang": "pt",
+  "lang": "es",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

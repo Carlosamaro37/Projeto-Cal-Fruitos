@@ -131,7 +131,7 @@ const guardar = () => {
   } catch (e) { /* armazenamento indisponível — a app continua a funcionar */ }
 };
 const carregarTodas = () => {
-  try { return JSON.parse(localStorage.getItem(CHAVE) || '[]'); } catch (e) { return []; }
+  try { return JSON.parse(localStorage.getItem(CHAVE) || '[]').map(migrar); } catch (e) { return []; }
 };
 
 /* ───────────────────────── 3. Utilitários de data ──────────────────────── */
@@ -146,24 +146,159 @@ const paraBR = d => {
 };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const MOTIVOS = ['Data diferente', 'Quantidade a menos',
-                 'Quantidade a mais', 'Produto não pedido', 'Mau estado'];
+/* ───────────────────────── 3b. Idiomas (es-ES / pt-BR) ─────────────────────
+   O idioma é escolhido pelo aparelho (navigator.languages): português → pt,
+   qualquer outro → espanhol. A escolha manual no cabeçalho fica guardada.   */
+
+const I18N = {
+  es: {
+    locale: 'es-ES',
+    appTitle: 'Revisión de Albaranes',
+    back: '‹ Volver', backAria: 'Volver', langAria: 'Idioma',
+    newAlb: 'Nuevo albarán',
+    pickHint: 'Elige el PDF que envió el proveedor.<br>Se lee en el móvil: no se envía nada fuera.',
+    openPdf: 'Abrir PDF', reading: 'Leyendo…',
+    savedTitle: 'Revisiones guardadas', noSaved: 'Todavía no hay revisiones guardadas.',
+    pendN: n => `${n} por revisar`,
+    incN: n => n === 1 ? '1 incidencia' : `${n} incidencias`,
+    noInc: 'Sin incidencias',
+    linesN: n => `${n} líneas`,
+    errNoLines: 'No se ha reconocido ninguna línea de producto en este PDF. El formato puede ser de otro proveedor.',
+    errRead: 'No se ha podido leer este PDF.',
+    albaran: 'Albarán', report: 'Informe', warehouse: 'Almacén', supplier: 'Proveedor',
+    ok: 'Conformes', okOne: 'Conforme', inc: 'Incidencias', incOne: 'Incidencia', INC: 'INCIDENCIA',
+    pend: 'Por revisar', all: 'Todas', noExpShort: 'Sin caducidad',
+    searchPh: 'Buscar producto, PLU o lote', searchAria: 'Buscar producto', clearAria: 'Borrar búsqueda',
+    sortBy: 'Ordenar', sortAlb: 'Orden del albarán', sortName: 'Nombre (A–Z)', sortExp: 'Caducidad más próxima',
+    nOfM: (a, b) => `${a} de ${b} productos`,
+    notFound: (q, f) => `Ningún producto encontrado para “${q}”${f ? ' en este filtro' : ''}.`,
+    emptyView: 'Nada en esta vista.',
+    finish: 'Terminar y ver informe',
+    expAlb: 'Caducidad en albarán', expiry: 'Caducidad', noExp: 'Producto sin caducidad',
+    boxes: 'Cajas', units: 'Unidades', lot: 'Lote',
+    registered: 'Registrado', realExp: 'caducidad real', unitsRecvN: n => `${n} ud. recibidas`,
+    realExpLabel: 'Caducidad real (la que trae la caja)', boxesRecv: 'Cajas recibidas', unitsRecv: 'Unidades recibidas',
+    note: 'Observación', optional: 'Opcional', saveInc: 'Guardar incidencia',
+    motivos: { data: 'Fecha diferente', menos: 'Cantidad de menos', mais: 'Cantidad de más',
+               naopedido: 'Producto no pedido', mauestado: 'Mal estado' },
+    who: 'Revisado por', whoPh: 'Tu nombre',
+    dlPdf: 'Descargar informe PDF', viewTxt: 'Ver / copiar en texto', allProducts: 'Todos los productos',
+    reportTitle: 'Informe de revisión de mercancía', REPORT: 'INFORME DE REVISIÓN DE MERCANCÍA',
+    albDate: 'Fecha del albarán', checkedAt: 'Revisado el', lines: 'Líneas', PRODUCTS: 'PRODUCTOS',
+    dExp: (a, b, s) => `Caducidad: albarán ${a} ${s} real ${b}`,
+    dBox: (a, b, s) => `Cajas: albarán ${a} ${s} recibidas ${b}`,
+    dUn:  (a, b, s) => `Unidades: albarán ${a} ${s} recibidas ${b}`,
+    noExpLower: 'sin caducidad', obs: 'Obs.',
+    cols: ['Nº', 'Producto', 'Caducidad', 'Cj', 'Ud', 'Estado'],
+    signature: 'Firma', fileName: 'informe-albaran'
+  },
+  pt: {
+    locale: 'pt-BR',
+    appTitle: 'Conferência de Albaranes',
+    back: '‹ Voltar', backAria: 'Voltar', langAria: 'Idioma',
+    newAlb: 'Novo albarán',
+    pickHint: 'Escolha o PDF que o fornecedor enviou.<br>Ele é lido no celular: nada é enviado para fora.',
+    openPdf: 'Abrir PDF', reading: 'Lendo…',
+    savedTitle: 'Conferências salvas', noSaved: 'Ainda não há conferências salvas.',
+    pendN: n => `${n} por conferir`,
+    incN: n => n === 1 ? '1 incidência' : `${n} incidências`,
+    noInc: 'Sem incidências',
+    linesN: n => `${n} linhas`,
+    errNoLines: 'Nenhuma linha de produto foi reconhecida neste PDF. O formato pode ser de outro fornecedor.',
+    errRead: 'Não foi possível ler este PDF.',
+    albaran: 'Albarán', report: 'Relatório', warehouse: 'Armazém', supplier: 'Fornecedor',
+    ok: 'Conformes', okOne: 'Conforme', inc: 'Incidências', incOne: 'Incidência', INC: 'INCIDÊNCIA',
+    pend: 'Por conferir', all: 'Todas', noExpShort: 'Sem validade',
+    searchPh: 'Pesquisar produto, PLU ou lote', searchAria: 'Pesquisar produto', clearAria: 'Limpar pesquisa',
+    sortBy: 'Ordenar', sortAlb: 'Ordem do albarán', sortName: 'Nome (A–Z)', sortExp: 'Validade mais próxima',
+    nOfM: (a, b) => `${a} de ${b} produtos`,
+    notFound: (q, f) => `Nenhum produto encontrado para “${q}”${f ? ' neste filtro' : ''}.`,
+    emptyView: 'Nada nesta visualização.',
+    finish: 'Finalizar e ver relatório',
+    expAlb: 'Validade no albarán', expiry: 'Validade', noExp: 'Produto sem validade',
+    boxes: 'Caixas', units: 'Unidades', lot: 'Lote',
+    registered: 'Registrado', realExp: 'validade real', unitsRecvN: n => `${n} un. recebidas`,
+    realExpLabel: 'Validade real (a que vem na caixa)', boxesRecv: 'Caixas recebidas', unitsRecv: 'Unidades recebidas',
+    note: 'Observação', optional: 'Opcional', saveInc: 'Salvar incidência',
+    motivos: { data: 'Data diferente', menos: 'Quantidade a menos', mais: 'Quantidade a mais',
+               naopedido: 'Produto não pedido', mauestado: 'Mau estado' },
+    who: 'Conferido por', whoPh: 'Seu nome',
+    dlPdf: 'Baixar relatório PDF', viewTxt: 'Ver / copiar em texto', allProducts: 'Todos os produtos',
+    reportTitle: 'Relatório de conferência de mercadoria', REPORT: 'RELATÓRIO DE CONFERÊNCIA DE MERCADORIA',
+    albDate: 'Data do albarán', checkedAt: 'Conferido em', lines: 'Linhas', PRODUCTS: 'PRODUTOS',
+    dExp: (a, b, s) => `Validade: albarán ${a} ${s} real ${b}`,
+    dBox: (a, b, s) => `Caixas: albarán ${a} ${s} recebidas ${b}`,
+    dUn:  (a, b, s) => `Unidades: albarán ${a} ${s} recebidas ${b}`,
+    noExpLower: 'sem validade', obs: 'Obs.',
+    cols: ['Nº', 'Produto', 'Validade', 'Cx', 'Un', 'Estado'],
+    signature: 'Assinatura', fileName: 'relatorio-albaran'
+  }
+};
+
+const CHAVE_IDIOMA = 'conf-albarans-idioma';
+
+function idiomaInicial() {
+  try { const s = localStorage.getItem(CHAVE_IDIOMA); if (I18N[s]) return s; } catch (e) {}
+  for (const l of navigator.languages || [navigator.language || '']) {
+    const p = String(l).toLowerCase().slice(0, 2);
+    if (p === 'pt') return 'pt';
+    if (p === 'es') return 'es';
+  }
+  return 'es';
+}
+
+let idioma = idiomaInicial();
+const T = () => I18N[idioma];
+
+/* Motivos guardados como chaves; conferências antigas tinham o texto em português. */
+const MOTIVOS = ['data', 'menos', 'mais', 'naopedido', 'mauestado'];
+const MOTIVOS_ANTIGOS = { 'Data diferente': 'data', 'Quantidade a menos': 'menos', 'Quantidade a mais': 'mais',
+                          'Produto não pedido': 'naopedido', 'Mau estado': 'mauestado' };
+const nomeMotivo = k => T().motivos[k] || k;
+const motivosTxt = l => l.motivos.map(nomeMotivo).join(', ');
+
+function migrar(c) {
+  if (c && c.lineas) c.lineas.forEach(l => {
+    l.motivos = (l.motivos || []).map(m => MOTIVOS_ANTIGOS[m] || m).filter(m => m !== 'Sem data no albarán');
+  });
+  return c;
+}
+
+/** Traduz os textos fixos do HTML (atributos data-i18n*). */
+function aplicarIdioma() {
+  const t = T();
+  document.documentElement.lang = t.locale;
+  document.title = t.appTitle;
+  document.querySelectorAll('[data-i18n]').forEach(e => { e.textContent = t[e.dataset.i18n]; });
+  document.querySelectorAll('[data-i18n-html]').forEach(e => { e.innerHTML = t[e.dataset.i18nHtml]; });
+  document.querySelectorAll('[data-i18n-ph]').forEach(e => { e.placeholder = t[e.dataset.i18nPh]; });
+  document.querySelectorAll('[data-i18n-aria]').forEach(e => { e.setAttribute('aria-label', t[e.dataset.i18nAria]); });
+  $('lang').value = idioma;
+}
 
 /* ───────────────────────── 4. Navegação ────────────────────────────────── */
 
 const $ = id => document.getElementById(id);
 const ecras = { home: $('home'), check: $('check'), report: $('report') };
 
+function titulo() {
+  $('title').textContent = ecra === 'home' ? T().appTitle
+    : ecra === 'check' ? `${T().albaran} ${conf?.albaran || ''}`
+    : T().report;
+}
+
+function desenharEcra() {
+  titulo();
+  if (ecra === 'home') desenharHistorico();
+  if (ecra === 'check') desenharLista();
+  if (ecra === 'report') desenharRelatorio();
+}
+
 function mostrar(nome) {
   ecra = nome;
   for (const k in ecras) ecras[k].classList.toggle('hide', k !== nome);
   $('back').classList.toggle('hide', nome === 'home');
-  $('title').textContent = nome === 'home' ? 'Conferência de Albarans'
-    : nome === 'check' ? `Albarán ${conf?.albaran || ''}`
-    : 'Relatório';
-  if (nome === 'home') desenharHistorico();
-  if (nome === 'check') desenharLista();
-  if (nome === 'report') desenharRelatorio();
+  desenharEcra();
   window.scrollTo(0, 0);
   medirCabecalho();
   snap();
@@ -171,21 +306,30 @@ function mostrar(nome) {
 
 $('back').onclick = () => mostrar(ecra === 'report' ? 'check' : 'home');
 
+$('lang').onchange = () => {
+  idioma = I18N[$('lang').value] ? $('lang').value : 'es';
+  try { localStorage.setItem(CHAVE_IDIOMA, idioma); } catch (e) {}
+  aplicarIdioma();
+  $('out').classList.add('hide');
+  desenharEcra();
+  medirCabecalho();
+};
+
 /* ───────────────────────── 5. Ecrã inicial ─────────────────────────────── */
 
 function desenharHistorico() {
-  const todas = carregarTodas();
+  const t = T(), todas = carregarTodas();
   const el = $('hist');
-  if (!todas.length) { el.innerHTML = '<div class="empty">Ainda não há conferências guardadas.</div>'; return; }
+  if (!todas.length) { el.innerHTML = `<div class="empty">${esc(t.noSaved)}</div>`; return; }
   el.innerHTML = todas.map(c => {
     const inc = c.lineas.filter(l => l.estado === 'incidencia').length;
     const pen = c.lineas.filter(l => l.estado === 'pendiente').length;
-    const p = pen ? `<span class="pill pend">${pen} por conferir</span>`
-      : inc ? `<span class="pill inc">${inc} incidência${inc > 1 ? 's' : ''}</span>`
-      : '<span class="pill ok">Sem incidências</span>';
+    const p = pen ? `<span class="pill pend">${esc(t.pendN(pen))}</span>`
+      : inc ? `<span class="pill inc">${esc(t.incN(inc))}</span>`
+      : `<span class="pill ok">${esc(t.noInc)}</span>`;
     return `<button class="rowitem" data-id="${esc(c.id)}">
-      <span><b>Albarán ${esc(c.albaran || '—')}</b>
-      <small>${esc(c.fecha || '')} · ${esc(c.proveedor || '')} · ${c.lineas.length} linhas</small></span>${p}</button>`;
+      <span><b>${esc(t.albaran)} ${esc(c.albaran || '—')}</b>
+      <small>${esc(c.fecha || '')} · ${esc(c.proveedor || '')} · ${esc(t.linesN(c.lineas.length))}</small></span>${p}</button>`;
   }).join('');
   el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => {
     conf = carregarTodas().find(c => c.id === b.dataset.id);
@@ -205,21 +349,21 @@ async function abrir(ficheiro) {
   const err = $('err');
   err.classList.add('hide');
   $('pick').disabled = true;
-  $('pick').textContent = 'A ler…';
+  $('pick').textContent = T().reading;
   try {
     const r = await lerAlbaran(ficheiro);
-    if (!r.lineas.length) throw new Error('Não foi reconhecida nenhuma linha de produto neste PDF. O formato pode ser de outro fornecedor.');
+    if (!r.lineas.length) throw new Error(T().errNoLines);
     conf = Object.assign(r, { id: 'c' + Date.now(), criado: new Date().toISOString(), ficheiro: ficheiro.name });
     // linhas sem data no albarán = produto sem validade (ex.: vinho); não são incidência
     aberto = null; limparVista();
     guardar();
     mostrar('check');
   } catch (e) {
-    err.textContent = e.message || 'Não foi possível ler este PDF.';
+    err.textContent = e.message || T().errRead;
     err.classList.remove('hide');
   } finally {
     $('pick').disabled = false;
-    $('pick').textContent = 'Abrir PDF';
+    $('pick').textContent = T().openPdf;
     $('file').value = '';
   }
 }
@@ -315,9 +459,10 @@ const contagens = () => ({
 
 function desenharLista() {
   if (!conf) return mostrar('home');
-  $('cAlb').textContent = `Albarán ${conf.albaran || '—'}`;
-  $('cMeta').textContent = [conf.proveedor, conf.fecha, conf.almacen && 'Armazém ' + conf.almacen,
-                            conf.lineas.length + ' linhas'].filter(Boolean).join(' · ');
+  const t = T();
+  $('cAlb').textContent = `${t.albaran} ${conf.albaran || '—'}`;
+  $('cMeta').textContent = [conf.proveedor, conf.fecha, conf.almacen && `${t.warehouse} ${conf.almacen}`,
+                            t.linesN(conf.lineas.length)].filter(Boolean).join(' · ');
   const c = contagens();
   $('nOk').textContent = c.ok; $('nIn').textContent = c.inc; $('nPe').textContent = c.pen;
   $('cBar').style.width = Math.round((c.ok + c.inc) / conf.lineas.length * 100) + '%';
@@ -329,36 +474,34 @@ function desenharLista() {
   });
 
   const itens = visiveis();
-  $('qinfo').textContent = busca.trim()
-    ? `${itens.length} de ${conf.lineas.length} produtos` : '';
+  $('qinfo').textContent = busca.trim() ? t.nOfM(itens.length, conf.lineas.length) : '';
   $('list').innerHTML = itens.length
     ? itens.map(({ l, i }) => cartao(l, i)).join('')
-    : busca.trim()
-      ? `<div class="empty">Nenhum produto encontrado para “${esc(busca.trim())}”${filtro !== 'todas' ? ' neste filtro' : ''}.</div>`
-      : '<div class="empty">Nada nesta vista.</div>';
+    : `<div class="empty">${esc(busca.trim() ? t.notFound(busca.trim(), filtro !== 'todas') : t.emptyView)}</div>`;
   ligarCartoes();
 }
 
 function cartao(l, i) {
+  const t = T();
   const cls = l.estado === 'ok' ? 'ok' : l.estado === 'incidencia' ? 'inc' : '';
   const dataFacto = l.caducidad
-    ? `<div class="fact"><span>Validade no albarán</span><b>${esc(l.caducidad)}</b></div>`
-    : `<div class="fact"><span>Validade</span><b>Produto sem validade</b></div>`;
+    ? `<div class="fact"><span>${esc(t.expAlb)}</span><b>${esc(l.caducidad)}</b></div>`
+    : `<div class="fact"><span>${esc(t.expiry)}</span><b>${esc(t.noExp)}</b></div>`;
   const real = l.estado === 'incidencia' ? `<div class="note">
-      Registado: ${esc(l.motivos.join(', ') || 'incidência')}${l.realCaducidad ? ' · validade real ' + esc(l.realCaducidad) : ''}${l.realCantidad != null ? ' · ' + esc(l.realCantidad) + ' un. recebidas' : ''}${l.nota ? ' · ' + esc(l.nota) : ''}
+      ${esc(t.registered)}: ${esc(motivosTxt(l) || t.incOne)}${l.realCaducidad ? ' · ' + esc(t.realExp) + ' ' + esc(l.realCaducidad) : ''}${l.realCantidad != null ? ' · ' + esc(t.unitsRecvN(fmtN(l.realCantidad))) : ''}${l.nota ? ' · ' + esc(l.nota) : ''}
     </div>` : '';
 
   return `<article class="card ${cls}" data-i="${i}">
     <h3>${realce(l.producto)}</h3>
-    <div class="meta">PLU ${realce(l.plu)}${l.lote ? ' · Lote ' + realce(l.lote) : ''}</div>
+    <div class="meta">PLU ${realce(l.plu)}${l.lote ? ` · ${esc(t.lot)} ` + realce(l.lote) : ''}</div>
     <div class="facts">
-      <div class="fact"><span>Caixas</span><b>${l.cajas}</b></div>
-      <div class="fact"><span>Unidades</span><b>${l.cantidad ?? '—'}</b></div>
+      <div class="fact"><span>${esc(t.boxes)}</span><b>${l.cajas}</b></div>
+      <div class="fact"><span>${esc(t.units)}</span><b>${esc(fmtN(l.cantidad))}</b></div>
       ${dataFacto}
     </div>
     <div class="acts">
-      <button class="a-ok" aria-pressed="${l.estado === 'ok'}">✓ Conforme</button>
-      <button class="a-in" aria-pressed="${l.estado === 'incidencia'}">⚠ Incidência</button>
+      <button class="a-ok" aria-pressed="${l.estado === 'ok'}">✓ ${esc(t.okOne)}</button>
+      <button class="a-in" aria-pressed="${l.estado === 'incidencia'}">⚠ ${esc(t.incOne)}</button>
     </div>
     ${real}
     ${aberto === i ? painel(l, i) : ''}
@@ -366,28 +509,29 @@ function cartao(l, i) {
 }
 
 function painel(l, i) {
+  const t = T();
   return `<div class="panel">
     <div class="chips">${MOTIVOS.map(m =>
-      `<button data-m="${esc(m)}" aria-pressed="${l.motivos.includes(m)}">${esc(m)}</button>`).join('')}</div>
+      `<button data-m="${esc(m)}" aria-pressed="${l.motivos.includes(m)}">${esc(nomeMotivo(m))}</button>`).join('')}</div>
     <div class="fields">
       <div class="f3">
-        <label for="d${i}">Validade real (a que vem na caixa)</label>
+        <label for="d${i}">${esc(t.realExpLabel)}</label>
         <input type="date" id="d${i}" class="i-date" value="${paraISO(l.realCaducidad || l.caducidad)}">
       </div>
       <div>
-        <label for="cx${i}">Caixas recebidas</label>
+        <label for="cx${i}">${esc(t.boxesRecv)}</label>
         <input type="number" inputmode="numeric" id="cx${i}" class="i-cx" value="${l.realCajas ?? l.cajas}" min="0">
       </div>
       <div>
-        <label for="q${i}">Unidades recebidas</label>
+        <label for="q${i}">${esc(t.unitsRecv)}</label>
         <input type="number" inputmode="decimal" id="q${i}" class="i-q" value="${l.realCantidad ?? l.cantidad ?? ''}" min="0">
       </div>
       <div class="f3">
-        <label for="n${i}">Observação</label>
-        <textarea id="n${i}" class="i-n" placeholder="Opcional">${esc(l.nota)}</textarea>
+        <label for="n${i}">${esc(t.note)}</label>
+        <textarea id="n${i}" class="i-n" placeholder="${esc(t.optional)}">${esc(l.nota)}</textarea>
       </div>
     </div>
-    <button class="btn full" style="margin-top:12px" data-save="${i}">Guardar incidência</button>
+    <button class="btn full" style="margin-top:12px" data-save="${i}">${esc(t.saveInc)}</button>
   </div>`;
 }
 
@@ -420,13 +564,13 @@ function ligarCartoes() {
 
       // sem motivo escolhido, deduz-se do que foi corrigido
       if (!l.motivos.length) {
-        if (l.caducidad && l.realCaducidad && l.realCaducidad !== l.caducidad) l.motivos.push('Data diferente');
-        if (l.realCantidad != null && l.cantidad != null && l.realCantidad < l.cantidad) l.motivos.push('Quantidade a menos');
-        if (l.realCantidad != null && l.cantidad != null && l.realCantidad > l.cantidad) l.motivos.push('Quantidade a mais');
+        if (l.caducidad && l.realCaducidad && l.realCaducidad !== l.caducidad) l.motivos.push('data');
+        if (l.realCantidad != null && l.cantidad != null && l.realCantidad < l.cantidad) l.motivos.push('menos');
+        if (l.realCantidad != null && l.cantidad != null && l.realCantidad > l.cantidad) l.motivos.push('mais');
       }
 
       if (l.realCajas != null && l.realCajas !== l.cajas && !l.motivos.length)
-        l.motivos.push(l.realCajas < l.cajas ? 'Quantidade a menos' : 'Quantidade a mais');
+        l.motivos.push(l.realCajas < l.cajas ? 'menos' : 'mais');
       l.estado = 'incidencia';
 
       aberto = null; guardar(); desenharLista();
@@ -439,72 +583,72 @@ $('finish').onclick = () => mostrar('report');
 
 /* ───────────────────────── 7. Relatório ────────────────────────────────── */
 
-function incidencias() { return conf.lineas.filter(l => l.estado === 'incidencia'); }
-
 // validade atualizada: a real (corrigida na conferência) ou a do albarán
-const validadeFinal = l => l.realCaducidad || l.caducidad || 'Sem validade';
+const validadeFinal = l => l.realCaducidad || l.caducidad || T().noExpShort;
 const caixasFinal   = l => l.realCajas ?? l.cajas;
 const unidadesFinal = l => l.realCantidad ?? l.cantidad;
 const fmtN = v => v == null ? '—' : String(v).replace('.', ',');
-const ESTADO = { ok: 'Conforme', incidencia: 'INCIDÊNCIA', pendiente: 'Por conferir' };
+const nomeEstado = e => ({ ok: T().okOne, incidencia: T().INC, pendiente: T().pend })[e];
+const quem = () => $('who').value.trim() || '—';
+const agora = () => new Date().toLocaleString(T().locale);
 
 /** Linhas de detalhe de uma incidência (o que mudou em relação ao albarán). */
 function diferencas(l, seta) {
-  const d = [];
+  const t = T(), d = [];
   if (l.realCaducidad && l.realCaducidad !== l.caducidad)
-    d.push(`Validade: albarán ${l.caducidad || 'sem validade'} ${seta} real ${l.realCaducidad}`);
+    d.push(t.dExp(l.caducidad || t.noExpLower, l.realCaducidad, seta));
   if (l.realCajas != null && l.realCajas !== l.cajas)
-    d.push(`Caixas: albarán ${fmtN(l.cajas)} ${seta} recebidas ${fmtN(l.realCajas)}`);
+    d.push(t.dBox(fmtN(l.cajas), fmtN(l.realCajas), seta));
   if (l.realCantidad != null && l.realCantidad !== l.cantidad)
-    d.push(`Unidades: albarán ${fmtN(l.cantidad)} ${seta} recebidas ${fmtN(l.realCantidad)}`);
-  if (l.nota) d.push(`Obs.: ${l.nota}`);
+    d.push(t.dUn(fmtN(l.cantidad), fmtN(l.realCantidad), seta));
+  if (l.nota) d.push(`${t.obs}: ${l.nota}`);
   return d;
 }
 
 function desenharRelatorio() {
-  const c = contagens();
+  const t = T(), c = contagens();
   $('rOk').textContent = c.ok; $('rIn').textContent = c.inc; $('rPe').textContent = c.pen;
   $('rList').innerHTML = conf.lineas.map(l => {
     const cls = l.estado === 'ok' ? 'ok' : l.estado === 'incidencia' ? 'inc' : 'pend';
     const valMudou = l.realCaducidad && l.realCaducidad !== l.caducidad;
     const inc = l.estado === 'incidencia' ? `
-      <div class="mot">⚠ ${esc(l.motivos.join(', ') || 'Incidência')}</div>
+      <div class="mot">⚠ ${esc(motivosTxt(l) || t.incOne)}</div>
       ${diferencas(l, '→').map(d => `<div class="d">${esc(d)}</div>`).join('')}` : '';
     return `<div class="it ${cls}">
-      <div class="top"><h4>${esc(l.producto)}</h4><span class="pill ${cls}">${ESTADO[l.estado]}</span></div>
-      <div class="d">PLU ${esc(l.plu)}${l.lote ? ' · Lote ' + esc(l.lote) : ''}</div>
+      <div class="top"><h4>${esc(l.producto)}</h4><span class="pill ${cls}">${esc(nomeEstado(l.estado))}</span></div>
+      <div class="d">PLU ${esc(l.plu)}${l.lote ? ` · ${esc(t.lot)} ` + esc(l.lote) : ''}</div>
       <div class="vals">
-        <span>Validade <b${valMudou ? ' class="chg"' : ''}>${esc(validadeFinal(l))}</b></span>
-        <span>Caixas <b>${esc(fmtN(caixasFinal(l)))}</b></span>
-        <span>Unidades <b>${esc(fmtN(unidadesFinal(l)))}</b></span>
+        <span>${esc(t.expiry)} <b${valMudou ? ' class="chg"' : ''}>${esc(validadeFinal(l))}</b></span>
+        <span>${esc(t.boxes)} <b>${esc(fmtN(caixasFinal(l)))}</b></span>
+        <span>${esc(t.units)} <b>${esc(fmtN(unidadesFinal(l)))}</b></span>
       </div>${inc}
     </div>`;
   }).join('');
 }
 
 function textoRelatorio() {
-  const c = contagens();
+  const t = T(), c = contagens();
   const L = [];
-  L.push('RELATÓRIO DE CONFERÊNCIA DE MERCADORIA');
+  L.push(t.REPORT);
   L.push('');
-  L.push(`Albarán: ${conf.albaran || '—'}`);
-  L.push(`Fornecedor: ${conf.proveedor || '—'}`);
-  L.push(`Data do albarán: ${conf.fecha || '—'}`);
-  if (conf.almacen) L.push(`Armazém: ${conf.almacen}`);
-  L.push(`Conferido por: ${$('who').value.trim() || '—'}`);
-  L.push(`Conferido em: ${new Date().toLocaleString('pt-PT')}`);
+  L.push(`${t.albaran}: ${conf.albaran || '—'}`);
+  L.push(`${t.supplier}: ${conf.proveedor || '—'}`);
+  L.push(`${t.albDate}: ${conf.fecha || '—'}`);
+  if (conf.almacen) L.push(`${t.warehouse}: ${conf.almacen}`);
+  L.push(`${t.who}: ${quem()}`);
+  L.push(`${t.checkedAt}: ${agora()}`);
   L.push('');
-  L.push(`Linhas: ${conf.lineas.length}  |  Conformes: ${c.ok}  |  Incidências: ${c.inc}  |  Por conferir: ${c.pen}`);
+  L.push(`${t.lines}: ${conf.lineas.length}  |  ${t.ok}: ${c.ok}  |  ${t.inc}: ${c.inc}  |  ${t.pend}: ${c.pen}`);
   L.push('');
-  L.push('PRODUTOS');
+  L.push(t.PRODUCTS);
   L.push('');
   conf.lineas.forEach((l, n) => {
     const inc = l.estado === 'incidencia';
-    L.push(`${n + 1}. ${inc ? '⚠ ' : ''}${l.producto}  [${ESTADO[l.estado]}]`);
-    L.push(`   PLU ${l.plu}${l.lote ? ' · Lote ' + l.lote : ''}`);
-    L.push(`   Validade: ${validadeFinal(l)}  |  Caixas: ${fmtN(caixasFinal(l))}  |  Unidades: ${fmtN(unidadesFinal(l))}`);
+    L.push(`${n + 1}. ${inc ? '⚠ ' : ''}${l.producto}  [${nomeEstado(l.estado)}]`);
+    L.push(`   PLU ${l.plu}${l.lote ? ` · ${t.lot} ` + l.lote : ''}`);
+    L.push(`   ${t.expiry}: ${validadeFinal(l)}  |  ${t.boxes}: ${fmtN(caixasFinal(l))}  |  ${t.units}: ${fmtN(unidadesFinal(l))}`);
     if (inc) {
-      L.push(`   >>> INCIDÊNCIA: ${l.motivos.join(', ') || 'incidência'}`);
+      L.push(`   >>> ${t.INC}: ${motivosTxt(l) || t.incOne}`);
       diferencas(l, '→').forEach(d => L.push(`   >>> ${d}`));
     }
     L.push('');
@@ -520,6 +664,7 @@ $('gentxt').onclick = () => {
 };
 
 $('genpdf').onclick = () => {
+  const t = T();
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const M = 14, W = 210 - M * 2, FUNDO = 284;
@@ -538,33 +683,34 @@ $('genpdf').onclick = () => {
 
   const VERM = [185, 28, 28], VERDE = [21, 128, 61], LARANJA = [180, 83, 9];
 
-  txt('Relatório de conferência de mercadoria', 16, true); y += 2;
+  txt(t.reportTitle, 16, true); y += 2;
   linha();
-  txt(`Albarán: ${conf.albaran || '—'}`, 10.5);
-  txt(`Fornecedor: ${conf.proveedor || '—'}`, 10.5);
-  txt(`Data do albarán: ${conf.fecha || '—'}${conf.almacen ? '   ·   Armazém: ' + conf.almacen : ''}`, 10.5);
-  txt(`Conferido por: ${$('who').value.trim() || '—'}`, 10.5);
-  txt(`Conferido em: ${new Date().toLocaleString('pt-PT')}`, 10.5);
+  txt(`${t.albaran}: ${conf.albaran || '—'}`, 10.5);
+  txt(`${t.supplier}: ${conf.proveedor || '—'}`, 10.5);
+  txt(`${t.albDate}: ${conf.fecha || '—'}${conf.almacen ? `   ·   ${t.warehouse}: ` + conf.almacen : ''}`, 10.5);
+  txt(`${t.who}: ${quem()}`, 10.5);
+  txt(`${t.checkedAt}: ${agora()}`, 10.5);
   y += 3; linha();
 
   const c = contagens();
   fonte(11, true); cor(40);
-  doc.text(`Linhas: ${conf.lineas.length}`, M, y);
-  cor(VERDE); doc.text(`Conformes: ${c.ok}`, M + 32, y);
-  cor(VERM);  doc.text(`Incidências: ${c.inc}`, M + 72, y);
-  cor(c.pen ? LARANJA : 40); doc.text(`Por conferir: ${c.pen}`, M + 116, y);
+  doc.text(`${t.lines}: ${conf.lineas.length}`, M, y);
+  cor(VERDE); doc.text(`${t.ok}: ${c.ok}`, M + 32, y);
+  cor(VERM);  doc.text(`${t.inc}: ${c.inc}`, M + 72, y);
+  cor(c.pen ? LARANJA : 40); doc.text(`${t.pend}: ${c.pen}`, M + 116, y);
   y += 9;
 
   // ── tabela com todos os produtos ──
   // colunas: [título, largura, alinhamento]
-  const COLS = [['Nº', 8], ['Produto', 84], ['Validade', 24], ['Cx', 12, 'right'], ['Un', 16, 'right'], ['Estado', 34]];
+  const LARG = [8, 84, 24, 12, 16, 34], ALIN = [, , , 'right', 'right'];
+  const COLS = t.cols.map((h, k) => [h, LARG[k], ALIN[k]]);
   const X = []; COLS.reduce((x, col) => (X.push(x), x + col[1]), M);
 
   const cabecalho = () => {
     doc.setFillColor(15, 118, 110); doc.rect(M, y - 4.5, W, 7, 'F');
     fonte(9, true); doc.setTextColor(255);
-    COLS.forEach(([t, w, al], k) =>
-      al === 'right' ? doc.text(t, X[k] + w - 2, y, { align: 'right' }) : doc.text(t, X[k] + 1.5, y));
+    COLS.forEach(([h, w, al], k) =>
+      al === 'right' ? doc.text(h, X[k] + w - 2, y, { align: 'right' }) : doc.text(h, X[k] + 1.5, y));
     y += 7;
   };
   cabecalho();
@@ -575,7 +721,7 @@ $('genpdf').onclick = () => {
     const nome = doc.splitTextToSize(l.producto, COLS[1][1] - 3);
     fonte(8.5, false);
     const det = inc ? doc.splitTextToSize(
-      [`INCIDÊNCIA: ${l.motivos.join(', ') || 'incidência'}`, ...diferencas(l, '->')].join('   |   '),
+      [`${t.INC}: ${motivosTxt(l) || t.incOne}`, ...diferencas(l, '->')].join('   |   '),
       W - COLS[0][1] - 3) : [];
     const h = nome.length * 4 + 3.6 + det.length * 3.8 + 2.5;
 
@@ -594,7 +740,7 @@ $('genpdf').onclick = () => {
     fonte(9.5, inc); cor(inc ? VERM : 30);
     nome.forEach((s, k) => doc.text(s, X[1] + 1.5, y + k * 4));
     fonte(7.5, false); cor(120);
-    doc.text(`PLU ${l.plu}${l.lote ? '  ·  Lote ' + l.lote : ''}`, X[1] + 1.5, y + nome.length * 4 - 0.6);
+    doc.text(`PLU ${l.plu}${l.lote ? `  ·  ${t.lot} ` + l.lote : ''}`, X[1] + 1.5, y + nome.length * 4 - 0.6);
 
     const valMudou = l.realCaducidad && l.realCaducidad !== l.caducidad;
     fonte(9, valMudou); cor(valMudou ? VERM : l.realCaducidad || l.caducidad ? 30 : 120);
@@ -609,7 +755,7 @@ $('genpdf').onclick = () => {
     doc.text(fmtN(unidadesFinal(l)), X[4] + COLS[4][1] - 2, y, { align: 'right' });
 
     fonte(9, true); cor(inc ? VERM : l.estado === 'ok' ? VERDE : LARANJA);
-    doc.text(ESTADO[l.estado], X[5] + 1.5, y);
+    doc.text(nomeEstado(l.estado), X[5] + 1.5, y);
 
     if (det.length) {
       fonte(8.5, false); cor(VERM);
@@ -622,9 +768,9 @@ $('genpdf').onclick = () => {
 
   if (y > 262) { doc.addPage(); y = M; }
   y += 8;
-  txt('Assinatura: ______________________________', 10, false, 120);
+  txt(`${t.signature}: ______________________________`, 10, false, 120);
 
-  const nomeFich = `conferencia-albaran-${conf.albaran || 'sn'}.pdf`;
+  const nomeFich = `${t.fileName}-${conf.albaran || 'sn'}.pdf`;
   try {
     doc.save(nomeFich);
   } catch (e) {
@@ -640,13 +786,14 @@ $('genpdf').onclick = () => {
 // exportação em Markdown (claude.ai) — entrega sempre a lista completa
 addEventListener('claude:export', e => {
   if (!conf) return;
+  const t = T();
   e.detail.setRows('#list', conf.lineas.map(l => ({
-    PLU: l.plu, Produto: l.producto, Lote: l.lote || '',
-    Caixas: l.cajas, Unidades: l.cantidad,
-    'Validade albarán': l.caducidad || 'Produto sem validade',
-    'Validade real': l.realCaducidad || '',
-    Estado: l.estado === 'ok' ? 'Conforme' : l.estado === 'incidencia' ? 'Incidência' : 'Por conferir',
-    Motivo: l.motivos.join(', '), Observação: l.nota
+    PLU: l.plu, [t.cols[1]]: l.producto, [t.lot]: l.lote || '',
+    [t.boxes]: l.cajas, [t.units]: l.cantidad,
+    [t.expAlb]: l.caducidad || t.noExp,
+    [t.realExp]: l.realCaducidad || '',
+    Estado: nomeEstado(l.estado),
+    [t.inc]: motivosTxt(l), [t.note]: l.nota
   })));
 });
 
@@ -656,9 +803,10 @@ function snap() { hot?.snapshot(() => ({ conf, ecra, filtro, busca, ordem, abert
 
 function arrancar(d) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+  aplicarIdioma();
   medirCabecalho();
   if (d && d.conf) {
-    conf = d.conf; aberto = d.aberto ?? null;
+    conf = migrar(d.conf); aberto = d.aberto ?? null;
     filtro = FILTROS[d.filtro] ? d.filtro : 'todas';
     busca = d.busca || ''; ordem = d.ordem || 'albaran';
     if (d.who) $('who').value = d.who;
