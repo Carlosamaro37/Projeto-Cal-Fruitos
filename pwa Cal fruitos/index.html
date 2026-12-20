@@ -73,10 +73,25 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
 .prog i{display:block;height:100%;background:var(--brand);width:0;transition:width .25s}
 .counts{display:flex;gap:14px;margin-top:9px;font-size:13px;color:var(--mut)}
 .counts b{color:var(--ink)}
-.filters{display:flex;gap:7px;margin-bottom:12px;overflow-x:auto;padding-bottom:2px}
-.filters button{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:550}
+#tools{position:sticky;top:var(--barh,52px);z-index:20;background:var(--bg);margin:0 -14px 10px;padding:8px 14px 6px;border-bottom:1px solid var(--line)}
+.search{position:relative;margin-bottom:9px}
+.search svg{position:absolute;left:12px;top:50%;width:19px;height:19px;transform:translateY(-50%);fill:none;stroke:var(--mut);stroke-width:2.2;stroke-linecap:round;pointer-events:none}
+.search input{width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:12px 44px 12px 40px;font-size:16px;-webkit-appearance:none;appearance:none}
+.search input:focus{outline:none;border-color:var(--brand)}
+.search input::-webkit-search-cancel-button{display:none}
+.search button{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:9px;color:var(--mut);font-size:15px}
+.filters{display:flex;gap:7px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.filters button{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 13px;font-size:14px;font-weight:550}
+.filters button .n{display:inline-block;min-width:20px;margin-left:3px;padding:0 6px;border-radius:99px;background:var(--bg);font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
 .filters button[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
-@media(prefers-color-scheme:dark){.filters button[aria-pressed=true]{color:#06201d}}
+.filters button[aria-pressed=true] .n{background:rgba(255,255,255,.22)}
+@media(prefers-color-scheme:dark){.filters button[aria-pressed=true]{color:#06201d}.filters button[aria-pressed=true] .n{background:rgba(0,0,0,.18)}}
+.sortrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;font-size:13px;color:var(--mut)}
+.sortrow label{display:flex;align-items:center;gap:6px;margin-left:auto}
+.sortrow select{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+mark{background:#fde68a;color:#3b2a00;border-radius:3px;padding:0 1px}
+@media(prefers-color-scheme:dark){mark{background:#854d0e;color:#fff7e0}}
 
 .card{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px}
 .card.ok{border-left-color:var(--ok)}
@@ -119,11 +134,29 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--
       <span>Por conferir <b id="nPe">0</b></span>
     </div>
   </div>
-  <div class="filters">
-    <button data-f="todas" aria-pressed="true">Todas</button>
-    <button data-f="pendentes" aria-pressed="false">Por conferir</button>
-    <button data-f="incidencias" aria-pressed="false">Incidências</button>
-    <button data-f="semdata" aria-pressed="false">Sem validade</button>
+  <div id="tools">
+    <div class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input type="search" id="q" placeholder="Pesquisar produto, PLU ou lote" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Pesquisar produto">
+      <button id="qx" class="hide" aria-label="Limpar pesquisa">✕</button>
+    </div>
+    <div class="filters">
+      <button data-f="todas" aria-pressed="true">Todas <span class="n"></span></button>
+      <button data-f="pendentes" aria-pressed="false">Por conferir <span class="n"></span></button>
+      <button data-f="conformes" aria-pressed="false">Conformes <span class="n"></span></button>
+      <button data-f="incidencias" aria-pressed="false">Incidências <span class="n"></span></button>
+      <button data-f="semdata" aria-pressed="false">Sem validade <span class="n"></span></button>
+    </div>
+    <div class="sortrow">
+      <span id="qinfo"></span>
+      <label>Ordenar
+        <select id="ordem">
+          <option value="albaran">Ordem do albarán</option>
+          <option value="nome">Nome (A–Z)</option>
+          <option value="validade">Validade mais próxima</option>
+        </select>
+      </label>
+    </div>
   </div>
   <div id="list"></div>
   <div id="bottom"><button class="btn full" id="finish">Terminar e ver relatório</button></div>

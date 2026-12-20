@@ -165,6 +165,7 @@ function mostrar(nome) {
   if (nome === 'check') desenharLista();
   if (nome === 'report') desenharRelatorio();
   window.scrollTo(0, 0);
+  medirCabecalho();
   snap();
 }
 
@@ -188,7 +189,7 @@ function desenharHistorico() {
   }).join('');
   el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => {
     conf = carregarTodas().find(c => c.id === b.dataset.id);
-    if (conf) { aberto = null; mostrar('check'); }
+    if (conf) { aberto = null; limparVista(); mostrar('check'); }
   });
 }
 
@@ -210,7 +211,7 @@ async function abrir(ficheiro) {
     if (!r.lineas.length) throw new Error('Não foi reconhecida nenhuma linha de produto neste PDF. O formato pode ser de outro fornecedor.');
     conf = Object.assign(r, { id: 'c' + Date.now(), criado: new Date().toISOString(), ficheiro: ficheiro.name });
     // linhas sem data no albarán = produto sem validade (ex.: vinho); não são incidência
-    aberto = null; filtro = 'todas';
+    aberto = null; limparVista();
     guardar();
     mostrar('check');
   } catch (e) {
@@ -225,26 +226,92 @@ async function abrir(ficheiro) {
 
 /* ───────────────────────── 6. Ecrã de conferência ──────────────────────── */
 
+/* ── pesquisa, filtro e ordenação ── */
+
+let busca = '';                  // texto da barra de pesquisa
+let ordem = 'albaran';           // albaran | nome | validade
+
+/** Minúsculas e sem acentos, carácter a carácter (para alinhar o realce). */
+const normCar = c => c.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const norm = s => [...String(s ?? '')].map(normCar).join('');
+const termos = () => norm(busca).split(/\s+/).filter(Boolean);
+
+const FILTROS = {
+  todas:       () => true,
+  pendentes:   l => l.estado === 'pendiente',
+  conformes:   l => l.estado === 'ok',
+  incidencias: l => l.estado === 'incidencia',
+  semdata:     l => !l.caducidad
+};
+
+/** Linhas que correspondem à pesquisa (todas as palavras têm de aparecer). */
+function porPesquisa() {
+  const t = termos();
+  return conf.lineas.map((l, i) => ({ l, i })).filter(({ l }) => {
+    if (!t.length) return true;
+    const alvo = norm(`${l.producto} ${l.plu} ${l.lote || ''}`);
+    return t.every(x => alvo.includes(x));
+  });
+}
+
+function visiveis() {
+  const itens = porPesquisa().filter(({ l }) => FILTROS[filtro](l));
+  if (ordem === 'nome') itens.sort((a, b) => a.l.producto.localeCompare(b.l.producto, 'es'));
+  if (ordem === 'validade') {
+    const k = l => paraISO(l.realCaducidad || l.caducidad) || '9999';   // sem validade no fim
+    itens.sort((a, b) => k(a.l).localeCompare(k(b.l)) || a.i - b.i);
+  }
+  return itens;
+}
+
+/** Escapa o texto e marca as partes que correspondem à pesquisa. */
+function realce(s) {
+  const cs = [...String(s ?? '')], t = termos();
+  if (!t.length) return esc(cs.join(''));
+  const ns = cs.map(normCar);
+  if (ns.some(c => c.length !== 1)) return esc(cs.join(''));
+  const n = ns.join(''), m = new Array(cs.length).fill(false);
+  for (const x of t) for (let p = n.indexOf(x); p >= 0; p = n.indexOf(x, p + 1))
+    for (let k = p; k < p + x.length; k++) m[k] = true;
+  let out = '';
+  cs.forEach((c, k) => {
+    if (m[k] && !m[k - 1]) out += '<mark>';
+    out += esc(c);
+    if (m[k] && !m[k + 1]) out += '</mark>';
+  });
+  return out;
+}
+
+function sincronizarFerramentas() {
+  $('q').value = busca;
+  $('qx').classList.toggle('hide', !busca);
+  $('ordem').value = ordem;
+  document.querySelectorAll('.filters button')
+    .forEach(x => x.setAttribute('aria-pressed', String(x.dataset.f === filtro)));
+}
+
+function limparVista() { filtro = 'todas'; busca = ''; ordem = 'albaran'; sincronizarFerramentas(); }
+
 document.querySelectorAll('.filters button').forEach(b => b.onclick = () => {
   filtro = b.dataset.f;
-  document.querySelectorAll('.filters button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  sincronizarFerramentas();
   desenharLista();
 });
+
+$('q').oninput = () => { busca = $('q').value; $('qx').classList.toggle('hide', !busca); desenharLista(); };
+$('q').onkeydown = e => { if (e.key === 'Enter') $('q').blur(); };        // fecha o teclado
+$('qx').onclick = () => { busca = ''; sincronizarFerramentas(); desenharLista(); $('q').focus(); };
+$('ordem').onchange = () => { ordem = $('ordem').value; desenharLista(); };
+
+// a barra de ferramentas fica colada por baixo do cabeçalho
+const medirCabecalho = () => document.documentElement.style.setProperty('--barh', $('bar').offsetHeight + 'px');
+addEventListener('resize', medirCabecalho);
 
 const contagens = () => ({
   ok: conf.lineas.filter(l => l.estado === 'ok').length,
   inc: conf.lineas.filter(l => l.estado === 'incidencia').length,
   pen: conf.lineas.filter(l => l.estado === 'pendiente').length
 });
-
-function visiveis() {
-  return conf.lineas
-    .map((l, i) => ({ l, i }))
-    .filter(({ l }) => filtro === 'todas' ? true
-      : filtro === 'pendentes' ? l.estado === 'pendiente'
-      : filtro === 'incidencias' ? l.estado === 'incidencia'
-      : !l.caducidad);
-}
 
 function desenharLista() {
   if (!conf) return mostrar('home');
@@ -255,10 +322,20 @@ function desenharLista() {
   $('nOk').textContent = c.ok; $('nIn').textContent = c.inc; $('nPe').textContent = c.pen;
   $('cBar').style.width = Math.round((c.ok + c.inc) / conf.lineas.length * 100) + '%';
 
+  // contagem em cada filtro (respeita a pesquisa)
+  const achados = porPesquisa();
+  document.querySelectorAll('.filters button').forEach(b => {
+    b.querySelector('.n').textContent = achados.filter(({ l }) => FILTROS[b.dataset.f](l)).length;
+  });
+
   const itens = visiveis();
+  $('qinfo').textContent = busca.trim()
+    ? `${itens.length} de ${conf.lineas.length} produtos` : '';
   $('list').innerHTML = itens.length
     ? itens.map(({ l, i }) => cartao(l, i)).join('')
-    : '<div class="empty">Nada nesta vista.</div>';
+    : busca.trim()
+      ? `<div class="empty">Nenhum produto encontrado para “${esc(busca.trim())}”${filtro !== 'todas' ? ' neste filtro' : ''}.</div>`
+      : '<div class="empty">Nada nesta vista.</div>';
   ligarCartoes();
 }
 
@@ -272,8 +349,8 @@ function cartao(l, i) {
     </div>` : '';
 
   return `<article class="card ${cls}" data-i="${i}">
-    <h3>${esc(l.producto)}</h3>
-    <div class="meta">PLU ${esc(l.plu)}${l.lote ? ' · Lote ' + esc(l.lote) : ''}</div>
+    <h3>${realce(l.producto)}</h3>
+    <div class="meta">PLU ${realce(l.plu)}${l.lote ? ' · Lote ' + realce(l.lote) : ''}</div>
     <div class="facts">
       <div class="fact"><span>Caixas</span><b>${l.cajas}</b></div>
       <div class="fact"><span>Unidades</span><b>${l.cantidad ?? '—'}</b></div>
@@ -575,15 +652,17 @@ addEventListener('claude:export', e => {
 
 // preserva o estado quando a página é recarregada
 const hot = self.claude?.hot;
-function snap() { hot?.snapshot(() => ({ conf, ecra, filtro, aberto, who: $('who')?.value || '' })); }
+function snap() { hot?.snapshot(() => ({ conf, ecra, filtro, busca, ordem, aberto, who: $('who')?.value || '' })); }
 
 function arrancar(d) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+  medirCabecalho();
   if (d && d.conf) {
-    conf = d.conf; filtro = d.filtro || 'todas'; aberto = d.aberto ?? null;
+    conf = d.conf; aberto = d.aberto ?? null;
+    filtro = FILTROS[d.filtro] ? d.filtro : 'todas';
+    busca = d.busca || ''; ordem = d.ordem || 'albaran';
     if (d.who) $('who').value = d.who;
-    document.querySelectorAll('.filters button')
-      .forEach(x => x.setAttribute('aria-pressed', String(x.dataset.f === filtro)));
+    sincronizarFerramentas();
     mostrar(d.ecra || 'check');
   } else {
     mostrar('home');
